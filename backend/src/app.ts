@@ -5,6 +5,12 @@ import helmet from "helmet";
 import { envConfig } from "./config/env_config";
 import { isRedisConnected } from "./config/redis_config";
 import { authRouter } from "./features/auth/auth_route";
+import {
+  messageRouter,
+  roomMessagesRouter,
+} from "./features/messages/message_route";
+import { roomRouter } from "./features/rooms/room_route";
+import { statsRouter } from "./features/stats/stats_route";
 import { userRouter } from "./features/users/user_route";
 import { errorMiddleware } from "./shared/middlewares/error_middleware";
 import { apiRateLimiter } from "./shared/middlewares/rate_limit_middleware";
@@ -39,8 +45,10 @@ export function createApp(): Application {
   app.use("/api", apiRateLimiter);
   app.use("/api/auth", authRouter);
   app.use("/api/users", userRouter);
-
-  // Additional feature routes (rooms, messages, stats) will be mounted in Phase 4
+  app.use("/api/rooms/:slug/messages", roomMessagesRouter);
+  app.use("/api/rooms", roomRouter);
+  app.use("/api/messages", messageRouter);
+  app.use("/api/stats", statsRouter);
 
   app.use((_req: Request, _res: Response, next) => {
     next(new AppError("Route not found", 404, "NOT_FOUND"));

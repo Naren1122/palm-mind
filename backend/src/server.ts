@@ -3,6 +3,7 @@ import { createApp } from "./app";
 import { connectDatabase, disconnectDatabase } from "./config/db_config";
 import { envConfig } from "./config/env_config";
 import { disconnectRedis, initRedis } from "./config/redis_config";
+import { closeSocketServer, initSocketServer } from "./sockets/socket_manager";
 
 async function bootstrap(): Promise<void> {
   await connectDatabase();
@@ -10,8 +11,7 @@ async function bootstrap(): Promise<void> {
 
   const app = createApp();
   const httpServer = http.createServer(app);
-
-  // SocketManager will attach to httpServer in Phase 5
+  initSocketServer(httpServer);
 
   httpServer.listen(envConfig.PORT, () => {
     console.info(
@@ -22,7 +22,11 @@ async function bootstrap(): Promise<void> {
   const gracefulShutdown = async (signal: string): Promise<void> => {
     console.info(`[Server] ${signal} received — shutting down gracefully`);
     httpServer.close(async () => {
-      await Promise.all([disconnectRedis(), disconnectDatabase()]);
+      await Promise.all([
+        closeSocketServer(),
+        disconnectRedis(),
+        disconnectDatabase(),
+      ]);
       process.exit(0);
     });
   };

@@ -5,6 +5,7 @@ import {
   TOKEN_DURATIONS,
 } from "../../shared/constants/app_constants";
 import { AppError } from "../../shared/utils/app_error";
+import { broadcastStatsUpdate } from "../../sockets/socket_manager";
 import { authService } from "./auth_service";
 import type {
   LoginInput,
@@ -45,6 +46,7 @@ export async function register(req: Request, res: Response): Promise<void> {
   const { user, accessToken, refreshToken } = await authService.register(input);
 
   setAuthCookies(res, accessToken, refreshToken);
+  void broadcastStatsUpdate();
 
   res.status(201).json({
     success: true,

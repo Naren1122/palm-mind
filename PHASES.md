@@ -46,25 +46,25 @@
 - **Done when:** Admin can perform full CRUD on users; regular user can only view/edit/delete their own profile and gets `403` for admin/other-user routes.
 
 ### Phase 4 — Rooms, Messages & Stats (`features/rooms/`, `messages/`, `stats/`)
-- [ ] Create `features/rooms/`:
-  - [ ] `room_model.ts` (unique `slug`)
-  - [ ] `room_validator.ts`, `room_service.ts` (`$group` aggregation for message counts — no N+1!), `room_controller.ts`, `room_route.ts`
-- [ ] Create `features/messages/`:
-  - [ ] `message_model.ts` (compound indexes `{ roomSlug: 1, createdAt: -1 }`, `{ room: 1, createdAt: -1 }`, denormalized `senderName` & `roomSlug`, optional `clientTempId` UUID)
-  - [ ] `message_validator.ts`, `message_service.ts` (cursor pagination, `.lean()`, cache invalidation), `message_controller.ts`, `message_route.ts`
-- [ ] Create `features/stats/`:
-  - [ ] `stats_service.ts` (`Promise.all` parallel counts + Redis cache with TTL 60s)
-  - [ ] `stats_controller.ts`, `stats_route.ts`
-- [ ] Create `src/scripts/seed_database.ts` (default rooms: `general`, `engineering`, `ai-lab`, `support` + demo admin & user accounts)
+- [x] Create `features/rooms/`:
+  - [x] `room_model.ts` (unique `slug`)
+  - [x] `shared/validators/room_validator.ts`, `room_service.ts` (`$group` aggregation for message counts — no N+1!), `room_controller.ts`, `room_route.ts`
+- [x] Create `features/messages/`:
+  - [x] `message_model.ts` (compound indexes `{ roomSlug: 1, createdAt: -1 }`, `{ room: 1, createdAt: -1 }`, denormalized `senderName` & `roomSlug`, optional `clientTempId` UUID)
+  - [x] `shared/validators/message_validator.ts`, `message_service.ts` (cursor pagination, `.lean()`, cache invalidation), `message_controller.ts`, `message_route.ts`
+- [x] Create `features/stats/`:
+  - [x] `stats_service.ts` (`Promise.all` parallel counts + Redis cache with TTL 60s)
+  - [x] `stats_controller.ts`, `stats_route.ts`
+- [x] Create `src/scripts/seed_database.ts` (default rooms: `general`, `engineering`, `ai-lab`, `support` + demo admin & user accounts)
 - **Done when:** Seed script populates DB, rooms resolve by slug, cursor pagination works, and cached `/api/stats/overview` returns live counts.
 
 ### Phase 5 — Socket.IO Real-Time Engine (`sockets/socket_manager.ts`)
-- [ ] Create `SocketManager` class with JWT handshake auth (`io.use()`)
-- [ ] Validate all incoming socket payloads with Zod
-- [ ] Client → Server events: `room:join`, `room:leave`, `message:send`, `typing:start`, `typing:stop`
-- [ ] Server → Client events: `message:new`, `message:deleted`, `user:joined`, `user:left`, `typing:update`, `presence:update`, `stats:updated`, `error:event`
-- [ ] Use room-scoped broadcasts (`io.to(slug).emit`), clean up presence/typing maps on `disconnect`
-- [ ] Wire graceful shutdown (`SIGINT` / `SIGTERM`) in `server.ts`
+- [x] Create function-based `socket_manager.ts` with JWT handshake auth (`io.use()`)
+- [x] Validate all incoming socket payloads with Zod
+- [x] Client → Server events: `room:join`, `room:leave`, `message:send`, `typing:start`, `typing:stop`
+- [x] Server → Client events: `message:new`, `message:deleted`, `user:joined`, `user:left`, `typing:update`, `presence:update`, `stats:updated`, `error:event`
+- [x] Use room-scoped broadcasts (`io.to(slug).emit`), clean up presence/typing maps on `disconnect`
+- [x] Wire graceful shutdown (`SIGINT` / `SIGTERM`) in `server.ts`
 - **Done when:** Two socket clients receive live messages, join/leave notices, typing updates, presence updates, and live stats counts.
 
 ---
@@ -72,11 +72,11 @@
 ## Frontend Phases (`client/`)
 
 ### Phase 6 — Frontend Foundation (Next.js + shadcn/ui)
-- [ ] Initialize Next.js (App Router) + TypeScript (`strict: true`) + Tailwind CSS + **shadcn/ui**
-- [ ] Install dependencies: `@tanstack/react-query`, `zustand`, `react-hook-form`, `zod`, `@hookform/resolvers`, `axios`, `socket.io-client`, `date-fns`, `next-themes`, `sonner`, `lucide-react`
-- [ ] Create `src/lib/`: `api_client.ts` (Axios with `withCredentials` & 401 handling), `socket_client.ts`, `utils.ts`
-- [ ] Create `src/providers/`: `QueryProvider.tsx`, `ThemeProvider.tsx`, `SocketProvider.tsx`
-- [ ] Create `.env.example` and base root layout with theme support & `Toaster`
+- [x] Initialize Next.js (App Router) + TypeScript (`strict: true`) + Tailwind CSS + **shadcn/ui**
+- [x] Install dependencies: `@tanstack/react-query`, `zustand`, `react-hook-form`, `zod`, `@hookform/resolvers`, `axios`, `socket.io-client`, `date-fns`, `next-themes`, `sonner`, `lucide-react`
+- [x] Create `src/lib/`: `api_client.ts` (Axios with `withCredentials` & silent 401 refresh queue), `socket_client.ts`, `utils.ts`
+- [x] Create `src/providers/`: `QueryProvider.tsx`, `ThemeProvider.tsx` (`SocketProvider.tsx` wired in Phase 8)
+- [x] Create `.env.example` and base root layout with theme support & `Toaster`
 - **Done when:** App starts cleanly, dark/light mode toggles, and API client reaches backend `/api/health`.
 
 ### Phase 7 — Auth UI (`features/auth/`)

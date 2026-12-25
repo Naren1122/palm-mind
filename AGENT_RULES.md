@@ -104,6 +104,8 @@ These rules are **mandatory** for all code generated or edited in this repositor
 
 ## 6. Frontend Rules (`client/` — Next.js + TS + Tailwind + shadcn/ui)
 
+- **Follow `UI_THEME_RULES.md` on every page** (Royal Blue `#0047AB` sidebar, white active pill tab, soft `#F3F5F9` canvas, white `rounded-2xl` cards, semantic cyan/green/amber/red status pills, full Light + Dark mode support).
+
 - **State Separation:**
   - Server / API state (`users`, `rooms`, `messages`, `stats`) → **TanStack Query**
   - Lightweight client / realtime state (`auth user`, `onlineUsers`, `typingUsers`, `activeRoom`) → **Zustand**
