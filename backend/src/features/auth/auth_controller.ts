@@ -16,7 +16,7 @@ import type {
 
 const baseCookieOptions: CookieOptions = {
   httpOnly: true,
-  sameSite: "lax",
+  sameSite: IS_PRODUCTION ? "none" : "lax",
   secure: IS_PRODUCTION,
   path: "/",
 };
