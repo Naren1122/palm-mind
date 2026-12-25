@@ -10,6 +10,7 @@ import { authController } from "./auth_controller";
 import {
   loginSchema,
   registerSchema,
+  resendVerificationSchema,
   verifyEmailQuerySchema,
 } from "../../shared/validators/auth_validator";
 
@@ -47,7 +48,7 @@ authRouter.get(
 
 authRouter.post(
   "/resend-verification",
-  authMiddleware,
   emailRateLimiter,
+  validateRequest(resendVerificationSchema, "body"),
   asyncHandler(authController.resendVerification)
 );

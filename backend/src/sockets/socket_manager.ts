@@ -2,20 +2,13 @@ import type http from "node:http";
 import { Server, type Socket } from "socket.io";
 import { envConfig } from "../config/env_config";
 import { messageService } from "../features/messages/message_service";
-import { RoomModel } from "../features/rooms/room_model";
+import { canUserAccessRoom, RoomModel } from "../features/rooms/room_model";
 import { statsService } from "../features/stats/stats_service";
 import { AUTH_COOKIE_NAMES } from "../shared/constants/app_constants";
 import type { AuthenticatedUser } from "../shared/types/express";
 import { verifyAccessToken } from "../shared/utils/token_util";
 import { socketSendMessageSchema } from "../shared/validators/message_validator";
 import { roomSlugParamsSchema } from "../shared/validators/room_validator";
-
-interface OnlineUserEntry {
-  id: string;
-  name: string;
-  role: AuthenticatedUser["role"];
-  socketCount: number;
-}
 
 interface AuthedSocket extends Socket {
   data: {
@@ -24,7 +17,6 @@ interface AuthedSocket extends Socket {
   };
 }
 
-const onlineUsers = new Map<string, OnlineUserEntry>();
 const typingByRoom = new Map<string, Map<string, string>>(); // which user are typing in which room. outer map -> key -> room_slug, inner map -> key is userid and value -> user name.
 let ioInstance: Server | null = null; // stores the server instance
 
@@ -70,13 +62,28 @@ function extractSocketToken(socket: Socket): string | null {
   return null;
 }
 
-// get the user list of online user
-function getOnlineUsersList() {
-  return Array.from(onlineUsers.values()).map(({ id, name, role }) => ({
-    id,
-    name,
-    role,
-  }));
+// Compute live online users directly from currently connected sockets (single source of truth)
+function getOnlineUsersList(): Array<{
+  id: string;
+  name: string;
+  role: AuthenticatedUser["role"];
+}> {
+  if (!ioInstance) return [];
+
+  const uniqueUsers = new Map<
+    string,
+    { id: string; name: string; role: AuthenticatedUser["role"] }
+  >();
+
+  for (const rawSocket of ioInstance.sockets.sockets.values()) {
+    const authed = rawSocket as AuthedSocket;
+    const u = authed.data?.user;
+    if (u && !uniqueUsers.has(u.id)) {
+      uniqueUsers.set(u.id, { id: u.id, name: u.name, role: u.role });
+    }
+  }
+
+  return Array.from(uniqueUsers.values());
 }
 
 // broadcast online presence update to all clients
@@ -134,13 +141,48 @@ export function broadcastNewMessage(slug: string, message: unknown): void {
   ioInstance.to(slug).emit("message:new", message);
 }
 
+export function broadcastRoomMembershipUpdate(slug: string): void {
+  if (!ioInstance) return;
+  ioInstance.emit("room:membership-updated", { slug });
+}
+
+// Immediately evict and disconnect all live sockets for a deleted user
+export function disconnectUserSockets(userId: string): void {
+  if (!ioInstance) return;
+
+  for (const socket of ioInstance.sockets.sockets.values()) {
+    const authed = socket as AuthedSocket;
+    if (authed.data?.user?.id === userId) {
+      authed.emit("error:event", {
+        message: "Your account has been removed.",
+        code: "ACCOUNT_DELETED",
+      });
+      authed.disconnect(true);
+    }
+  }
+
+  for (const [slug, roomTyping] of typingByRoom.entries()) {
+    if (roomTyping.delete(userId)) {
+      if (roomTyping.size === 0) {
+        typingByRoom.delete(slug);
+      }
+      emitTypingUpdate(slug);
+    }
+  }
+
+  emitPresenceUpdate();
+  void broadcastStatsUpdate();
+}
+
 export function getOnlineUsersCount(): number {
-  return onlineUsers.size;
+  return getOnlineUsersList().length;
 }
 
 // initialize the socket server
 export function initSocketServer(httpServer: http.Server): Server {
   const io = new Server(httpServer, {
+    pingInterval: 10000,
+    pingTimeout: 8000,
     cors: {
       origin: envConfig.CLIENT_URL,
       credentials: true,
@@ -178,18 +220,6 @@ export function initSocketServer(httpServer: http.Server): Server {
     const socket = rawSocket as AuthedSocket;
     const { user } = socket.data;
 
-    const existing = onlineUsers.get(user.id);
-    if (existing) {
-      existing.socketCount += 1;
-    } else {
-      onlineUsers.set(user.id, {
-        id: user.id,
-        name: user.name,
-        role: user.role,
-        socketCount: 1,
-      });
-    }
-
     emitPresenceUpdate();
     void broadcastStatsUpdate();
 
@@ -204,14 +234,22 @@ export function initSocketServer(httpServer: http.Server): Server {
       }
 
       const { slug } = parsed.data;
-      const roomExists = await RoomModel.findOne({ slug })
-        .select("_id")
+      const room = await RoomModel.findOne({ slug })
+        .select("_id isDefault roomType members")
         .lean();
 
-      if (!roomExists) {
+      if (!room) {
         socket.emit("error:event", {
           message: "Chat room not found",
           code: "ROOM_NOT_FOUND",
+        });
+        return;
+      }
+
+      if (!canUserAccessRoom(room, user.id, user.role)) {
+        socket.emit("error:event", {
+          message: "Admin approval is required to join this room",
+          code: "ROOM_ACCESS_REQUIRED",
         });
         return;
       }
@@ -263,7 +301,7 @@ export function initSocketServer(httpServer: http.Server): Server {
             content: parsed.data.content,
             clientTempId: parsed.data.clientTempId,
           },
-          { id: user.id, name: user.name }
+          { id: user.id, name: user.name, role: user.role }
         );
 
         clearUserTypingInRoom(parsed.data.slug, user.id);
@@ -313,14 +351,6 @@ export function initSocketServer(httpServer: http.Server): Server {
       }
       socket.data.roomsJoined.clear();
 
-      const entry = onlineUsers.get(user.id);
-      if (entry) {
-        entry.socketCount -= 1;
-        if (entry.socketCount <= 0) {
-          onlineUsers.delete(user.id);
-        }
-      }
-
       emitPresenceUpdate();
       void broadcastStatsUpdate();
     });
@@ -335,6 +365,5 @@ export async function closeSocketServer(): Promise<void> {
     ioInstance?.close(() => resolve());
   });
   ioInstance = null;
-  onlineUsers.clear();
   typingByRoom.clear();
 }

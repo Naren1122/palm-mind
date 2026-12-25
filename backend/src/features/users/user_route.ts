@@ -17,6 +17,9 @@ export const userRouter = Router();
 // All user routes require authentication
 userRouter.use(authMiddleware);
 
+// Available to all authenticated users for starting 1-to-1 direct messages
+userRouter.get("/directory", asyncHandler(userController.listDirectory));
+
 userRouter.get(
   "/",
   authorizeRoles(USER_ROLES.ADMIN),

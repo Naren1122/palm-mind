@@ -40,7 +40,7 @@ export async function getOverviewStats(): Promise<OverviewStatsDTO> {
   const [totalUsers, totalMessages, totalRooms] = await Promise.all([
     UserModel.countDocuments(),
     MessageModel.countDocuments(),
-    RoomModel.countDocuments(),
+    RoomModel.countDocuments({ roomType: { $ne: "direct" } }),
   ]);
 
   const counts = { totalUsers, totalMessages, totalRooms }; // short hand object properties.

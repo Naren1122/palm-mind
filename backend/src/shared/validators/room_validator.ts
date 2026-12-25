@@ -1,4 +1,5 @@
 import { z } from "zod";
+import { objectIdSchema } from "./common_validator";
 
 export const roomSlugParamsSchema = z.object({
   slug: z
@@ -9,7 +10,11 @@ export const roomSlugParamsSchema = z.object({
       /^[a-z0-9]+(?:-[a-z0-9]+)*$/,
       "Room slug must contain lowercase letters, numbers, and hyphens only"
     )
-    .max(80, "Room slug cannot exceed 80 characters"),
+    .max(100, "Room slug cannot exceed 100 characters"),
+});
+
+export const roomMemberParamsSchema = roomSlugParamsSchema.extend({
+  userId: objectIdSchema,
 });
 
 export const createRoomSchema = z.object({
@@ -26,5 +31,11 @@ export const createRoomSchema = z.object({
     .default(""),
 });
 
+export const createDirectRoomSchema = z.object({
+  targetUserId: objectIdSchema,
+});
+
 export type RoomSlugParams = z.infer<typeof roomSlugParamsSchema>;
+export type RoomMemberParams = z.infer<typeof roomMemberParamsSchema>;
 export type CreateRoomInput = z.infer<typeof createRoomSchema>;
+export type CreateDirectRoomInput = z.infer<typeof createDirectRoomSchema>;
