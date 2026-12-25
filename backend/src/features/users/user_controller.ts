@@ -2,6 +2,7 @@ import type { Request, Response } from "express";
 import { USER_ROLES } from "../../shared/constants/app_constants";
 import type { AuthenticatedUser } from "../../shared/types/express";
 import { AppError } from "../../shared/utils/app_error";
+import { broadcastStatsUpdate } from "../../sockets/socket_manager";
 import type {
   CreateUserInput,
   ListUsersQuery,
@@ -59,6 +60,7 @@ export async function getUser(req: Request, res: Response): Promise<void> {
 export async function createUser(req: Request, res: Response): Promise<void> {
   const input = req.body as CreateUserInput;
   const user = await userService.createUser(input);
+  void broadcastStatsUpdate();
 
   res.status(201).json({
     success: true,
@@ -86,6 +88,7 @@ export async function deleteUser(req: Request, res: Response): Promise<void> {
   ensureAdminOrSelf(req, id);
 
   await userService.deleteUser(id);
+  void broadcastStatsUpdate();
 
   res.status(200).json({
     success: true,
