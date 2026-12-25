@@ -9,7 +9,6 @@ A full-stack, real-time team communication and user administration platform buil
 | Service | URL |
 |---|---|
 | **Frontend (Vercel)** | https://palm-mind-sand.vercel.app |
-| **Backend API (Render)** | https://palm-mind-mc1d.onrender.com/api/health |
 
 > **Note:** The Render free tier sleeps after inactivity. Opening the backend health URL wakes it up in ~30–50 seconds.
 
