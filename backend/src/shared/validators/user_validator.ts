@@ -31,19 +31,20 @@ export const createUserSchema = z.object({
   name: nameSchema,
   email: emailSchema,
   password: strongPasswordSchema,
-  role: userRoleSchema.default(USER_ROLES.USER),
+  role: z.literal(USER_ROLES.USER).default(USER_ROLES.USER),
   isEmailVerified: z.boolean().default(false),
 });
 
+// Email is intentionally immutable after account creation
 export const updateUserSchema = z
   .object({
     name: nameSchema.optional(),
-    email: emailSchema.optional(),
     role: userRoleSchema.optional(),
     avatar: z.string().trim().url("Avatar must be a valid URL").optional(),
   })
+  .strict()
   .refine((data) => Object.keys(data).length > 0, {
-    message: "At least one field must be provided for update",
+    message: "At least one editable field must be provided",
   });
 
 export type UserIdParams = z.infer<typeof userIdParamsSchema>;

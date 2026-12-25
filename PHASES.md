@@ -80,10 +80,10 @@
 - **Done when:** App starts cleanly, dark/light mode toggles, and API client reaches backend `/api/health`.
 
 ### Phase 7 — Auth UI (`features/auth/`)
-- [ ] Create `auth_types.ts`, `auth_schema.ts` (Zod email/password rules), `auth_api.ts`, `auth_store.ts` (Zustand), `use_auth.ts`
-- [ ] Create components: `LoginForm.tsx`, `RegisterForm.tsx`, `VerifyEmailCard.tsx` (RHF + Zod + double-submit protection)
-- [ ] Create App Router pages: `/login`, `/register`, `/verify-email`
-- [ ] Guard dashboard routes (redirect unauthenticated users to `/login`)
+- [x] Create `auth_types.ts`, `auth_schema.ts` (Zod v4 email/password rules), `auth_api.ts`, `auth_store.ts` (Zustand), `use_auth.ts`
+- [x] Create components: `AuthSplitLayout.tsx` (Royal Blue theme), `LoginForm.tsx`, `RegisterForm.tsx`, `VerifyEmailCard.tsx` (RHF + Zod + double-submit protection)
+- [x] Create App Router pages: `/login`, `/register`, `/verify-email`
+- [ ] Guard dashboard routes (redirect unauthenticated users to `/login` — wired in Phase 8 layout)
 - **Done when:** Register → Verify Email → Login → Logout works smoothly with inline validation errors & toasts.
 
 ### Phase 8 — Real-Time Chat Workspace (`features/chat/`, `rooms/`, `stats/`)

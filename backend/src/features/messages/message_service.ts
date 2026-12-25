@@ -7,7 +7,7 @@ import type {
   CreateMessageInput,
   ListMessagesQuery,
 } from "../../shared/validators/message_validator";
-import { RoomModel } from "../rooms/room_model";
+import { canUserAccessRoom, RoomModel } from "../rooms/room_model";
 import {
   type IMessage,
   MESSAGE_TYPES,
@@ -29,22 +29,40 @@ async function invalidateMessageCaches(): Promise<void> {
   ]);
 }
 
-export async function listMessagesByRoomSlug(
+async function getAccessibleRoomOrThrow(
   slug: string,
-  query: ListMessagesQuery
-): Promise<CursorPaginatedMessagesResult> {
+  actor: Pick<AuthenticatedUser, "id" | "role">
+) {
   const normalizedSlug = slug.trim().toLowerCase();
-  const roomExists = await RoomModel.findOne({ slug: normalizedSlug })
-    .select("_id")
+  const room = await RoomModel.findOne({ slug: normalizedSlug })
+    .select("_id slug isDefault roomType members")
     .lean();
 
-  if (!roomExists) {
+  if (!room) {
     throw new AppError("Chat room not found", 404, "ROOM_NOT_FOUND");
   }
 
-  const filter: FilterQuery<IMessage> = { roomSlug: normalizedSlug };
+  if (!canUserAccessRoom(room, actor.id, actor.role)) {
+    throw new AppError(
+      "Admin approval is required to access this room",
+      403,
+      "ROOM_ACCESS_REQUIRED"
+    );
+  }
 
-  if (query.cursor) { // cursor is the reference point in db from where the messages are fetched
+  return room;
+}
+
+export async function listMessagesByRoomSlug(
+  slug: string,
+  query: ListMessagesQuery,
+  actor: Pick<AuthenticatedUser, "id" | "role">
+): Promise<CursorPaginatedMessagesResult> {
+  const room = await getAccessibleRoomOrThrow(slug, actor);
+
+  const filter: FilterQuery<IMessage> = { roomSlug: room.slug };
+
+  if (query.cursor) {
     filter.createdAt = { $lt: new Date(query.cursor) };
   }
 
@@ -57,7 +75,8 @@ export async function listMessagesByRoomSlug(
   const hasMore = rows.length > query.limit;
   const pageRows = hasMore ? rows.slice(0, query.limit) : rows;
   const oldestRow = pageRows[pageRows.length - 1];
-  const nextCursor = hasMore && oldestRow ? oldestRow.createdAt.toISOString() : null;
+  const nextCursor =
+    hasMore && oldestRow ? oldestRow.createdAt.toISOString() : null;
 
   // Reverse so chat UI renders oldest -> newest chronologically
   const messages = pageRows.reverse().map(toMessageDTO);
@@ -72,22 +91,15 @@ export async function listMessagesByRoomSlug(
 export async function createMessage(
   slug: string,
   input: CreateMessageInput,
-  sender: Pick<AuthenticatedUser, "id" | "name">
+  sender: Pick<AuthenticatedUser, "id" | "name" | "role">
 ): Promise<MessageDTO> {
-  const normalizedSlug = slug.trim().toLowerCase();
-  const room = await RoomModel.findOne({ slug: normalizedSlug })
-    .select("_id slug")
-    .lean();
-
-  if (!room) {
-    throw new AppError("Chat room not found", 404, "ROOM_NOT_FOUND");
-  }
+  const room = await getAccessibleRoomOrThrow(slug, sender);
 
   const message = await MessageModel.create({
     room: room._id,
     roomSlug: room.slug,
     sender: new mongoose.Types.ObjectId(sender.id),
-    senderName: sender.name, // for denormalization incase if user changes its name later but its show old name for that user to maintain the integrity of past messages
+    senderName: sender.name,
     content: input.content,
     type: MESSAGE_TYPES.TEXT,
     ...(input.clientTempId ? { clientTempId: input.clientTempId } : {}),
@@ -138,7 +150,7 @@ export async function deleteMessage(
   }
 
   const isAdmin = actor.role === USER_ROLES.ADMIN;
-  const isOwner = message.sender?.toString() === actor.id; // check whether user is the owner of the message.
+  const isOwner = message.sender?.toString() === actor.id;
 
   if (!isAdmin && !isOwner) {
     throw new AppError(

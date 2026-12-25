@@ -1,26 +1,33 @@
 import type { Request, Response } from "express";
 import { AppError } from "../../shared/utils/app_error";
-import {
-  broadcastMessageDeleted,
-  broadcastNewMessage,
-  broadcastStatsUpdate,
-} from "../../sockets/socket_manager";
 import type {
   CreateMessageInput,
   ListMessagesQuery,
   MessageIdParams,
 } from "../../shared/validators/message_validator";
 import type { RoomSlugParams } from "../../shared/validators/room_validator";
+import {
+  broadcastMessageDeleted,
+  broadcastNewMessage,
+  broadcastStatsUpdate,
+} from "../../sockets/socket_manager";
 import { messageService } from "./message_service";
 
 export async function listRoomMessages(
   req: Request,
   res: Response
 ): Promise<void> {
-  const { slug } = req.params as unknown as RoomSlugParams; // takes slug
-  const query = req.query as unknown as ListMessagesQuery; // ?cursor=...&limit=30, any bina type-safe cast garera. ie takes query bata pagination params.
+  if (!req.user) {
+    throw new AppError("Authentication required", 401, "UNAUTHORIZED");
+  }
 
-  const result = await messageService.listMessagesByRoomSlug(slug, query);
+  const { slug } = req.params as unknown as RoomSlugParams;
+  const query = req.query as unknown as ListMessagesQuery;
+
+  const result = await messageService.listMessagesByRoomSlug(slug, query, {
+    id: req.user.id,
+    role: req.user.role,
+  });
 
   res.status(200).json({
     success: true,
@@ -43,6 +50,7 @@ export async function createRoomMessage(
   const message = await messageService.createMessage(slug, input, {
     id: req.user.id,
     name: req.user.name,
+    role: req.user.role,
   });
 
   broadcastNewMessage(message.roomSlug, message);

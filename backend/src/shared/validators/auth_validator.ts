@@ -25,6 +25,11 @@ export const verifyEmailQuerySchema = z.object({
     .min(1, "Verification token is required"),
 });
 
+export const resendVerificationSchema = z.object({
+  email: emailSchema.optional(),
+});
+
 export type RegisterInput = z.infer<typeof registerSchema>;
 export type LoginInput = z.infer<typeof loginSchema>;
 export type VerifyEmailQuery = z.infer<typeof verifyEmailQuerySchema>;
+export type ResendVerificationInput = z.infer<typeof resendVerificationSchema>;

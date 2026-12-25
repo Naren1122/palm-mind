@@ -10,6 +10,7 @@ import { authService } from "./auth_service";
 import type {
   LoginInput,
   RegisterInput,
+  ResendVerificationInput,
   VerifyEmailQuery,
 } from "../../shared/validators/auth_validator";
 
@@ -43,15 +44,16 @@ function clearAuthCookies(res: Response): void {
 
 export async function register(req: Request, res: Response): Promise<void> {
   const input = req.body as RegisterInput;
-  const { user, accessToken, refreshToken } = await authService.register(input);
+  const { user, requiresEmailVerification } = await authService.register(input);
 
-  setAuthCookies(res, accessToken, refreshToken);
+  // Do not issue session cookies until the user verifies their email
   void broadcastStatsUpdate();
 
   res.status(201).json({
     success: true,
-    message: "Account created successfully. Please verify your email.",
-    data: { user, accessToken },
+    message:
+      "Account created! Please verify your email address before signing in.",
+    data: { user, requiresEmailVerification },
   });
 }
 
@@ -122,12 +124,15 @@ export async function getMe(req: Request, res: Response): Promise<void> {
 
 export async function verifyEmail(req: Request, res: Response): Promise<void> {
   const { token } = req.query as unknown as VerifyEmailQuery;
-  const user = await authService.verifyEmail(token);
+  const { user, accessToken, refreshToken } =
+    await authService.verifyEmail(token);
+
+  setAuthCookies(res, accessToken, refreshToken);
 
   res.status(200).json({
     success: true,
     message: "Email verified successfully",
-    data: { user },
+    data: { user, accessToken },
   });
 }
 
@@ -135,15 +140,22 @@ export async function resendVerification(
   req: Request,
   res: Response
 ): Promise<void> {
-  if (!req.user) {
-    throw new AppError("Authentication required", 401, "UNAUTHORIZED");
+  const { email } = (req.body ?? {}) as ResendVerificationInput;
+  const userId = req.user?.id;
+
+  if (!userId && !email) {
+    throw new AppError(
+      "Email address is required to resend verification",
+      400,
+      "EMAIL_REQUIRED"
+    );
   }
 
-  await authService.resendVerificationEmail(req.user.id);
+  await authService.resendVerificationEmail({ userId, email });
 
   res.status(200).json({
     success: true,
-    message: "Verification email sent",
+    message: "If an unverified account exists, a verification email has been sent.",
     data: null,
   });
 }

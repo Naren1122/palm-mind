@@ -10,21 +10,6 @@ const DEFAULT_ROOMS = [
     slug: "general",
     description: "Company-wide announcements and team chat.",
   },
-  {
-    name: "Engineering",
-    slug: "engineering",
-    description: "Architecture discussions, code reviews, and deployments.",
-  },
-  {
-    name: "AI Lab",
-    slug: "ai-lab",
-    description: "Prompts, experiments, and LLM discussions.",
-  },
-  {
-    name: "Support",
-    slug: "support",
-    description: "Helpdesk, troubleshooting, and customer questions.",
-  },
 ] as const;
 
 async function ensureDemoUser(params: {
@@ -99,7 +84,7 @@ async function seedDatabase(): Promise<void> {
             roomSlug: generalRoom.slug,
             sender: admin._id,
             senderName: admin.name,
-            content: "Hey team! Feel free to jump into #engineering, #ai-lab, or #support.",
+            content: "Hey team! Welcome to the #general workspace channel.",
             type: MESSAGE_TYPES.TEXT,
           },
           {

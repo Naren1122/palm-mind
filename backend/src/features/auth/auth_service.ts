@@ -47,9 +47,14 @@ function createTokenPair(user: IUser): {
   return { accessToken, refreshToken };
 }
 
+export interface RegisterResult {
+  user: UserDTO;
+  requiresEmailVerification: true;
+}
+
 export async function registerUser(
   input: RegisterInput
-): Promise<AuthSessionResult> {
+): Promise<RegisterResult> {
   const existingUser = await UserModel.findOne({ email: input.email })
     .select("_id")
     .lean();
@@ -76,11 +81,8 @@ export async function registerUser(
     isEmailVerified: false,
     verificationTokenHash,
     verificationTokenExpires,
-    lastSeenAt: new Date(),
+    lastSeenAt: null,
   });
-
-  const { accessToken, refreshToken } = createTokenPair(user);
-  user.refreshTokenHash = hashToken(refreshToken);
 
   await user.save();
   await cacheService.del(CACHE_KEYS.STATS_OVERVIEW);
@@ -94,8 +96,7 @@ export async function registerUser(
 
   return {
     user: toUserDTO(user),
-    accessToken,
-    refreshToken,
+    requiresEmailVerification: true,
   };
 }
 
@@ -118,6 +119,14 @@ export async function loginUser(input: LoginInput): Promise<AuthSessionResult> {
       "Invalid email or password",
       401,
       "INVALID_CREDENTIALS"
+    );
+  }
+
+  if (!user.isEmailVerified) {
+    throw new AppError(
+      "Please verify your email address before signing in",
+      403,
+      "EMAIL_NOT_VERIFIED"
     );
   }
 
@@ -198,7 +207,9 @@ export async function getCurrentUser(userId: string): Promise<UserDTO> {
   return toUserDTO(user);
 }
 
-export async function verifyUserEmail(rawToken: string): Promise<UserDTO> {
+export async function verifyUserEmail(
+  rawToken: string
+): Promise<AuthSessionResult> {
   const tokenHash = hashToken(rawToken);
 
   const user = await UserModel.findOne({
@@ -217,16 +228,35 @@ export async function verifyUserEmail(rawToken: string): Promise<UserDTO> {
   user.isEmailVerified = true;
   user.verificationTokenHash = null;
   user.verificationTokenExpires = null;
+  user.lastSeenAt = new Date();
+
+  const { accessToken, refreshToken } = createTokenPair(user);
+  user.refreshTokenHash = hashToken(refreshToken);
   await user.save();
 
-  return toUserDTO(user);
+  return {
+    user: toUserDTO(user),
+    accessToken,
+    refreshToken,
+  };
 }
 
-export async function resendVerificationEmail(userId: string): Promise<void> {
-  const user = await UserModel.findById(userId);
+export async function resendVerificationEmail(params: {
+  userId?: string;
+  email?: string;
+}): Promise<void> {
+  const user = params.userId
+    ? await UserModel.findById(params.userId)
+    : params.email
+      ? await UserModel.findOne({ email: params.email.trim().toLowerCase() })
+      : null;
 
+  // Return silently if email doesn't exist to prevent email enumeration
   if (!user) {
-    throw new AppError("User not found", 404, "USER_NOT_FOUND");
+    if (params.userId) {
+      throw new AppError("User not found", 404, "USER_NOT_FOUND");
+    }
+    return;
   }
 
   if (user.isEmailVerified) {

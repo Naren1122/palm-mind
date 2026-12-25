@@ -2,13 +2,16 @@ import type { Request, Response } from "express";
 import { USER_ROLES } from "../../shared/constants/app_constants";
 import type { AuthenticatedUser } from "../../shared/types/express";
 import { AppError } from "../../shared/utils/app_error";
-import { broadcastStatsUpdate } from "../../sockets/socket_manager";
 import type {
   CreateUserInput,
   ListUsersQuery,
   UpdateUserInput,
   UserIdParams,
 } from "../../shared/validators/user_validator";
+import {
+  broadcastStatsUpdate,
+  disconnectUserSockets,
+} from "../../sockets/socket_manager";
 import { userService } from "./user_service";
 
 function ensureAdminOrSelf(
@@ -41,6 +44,25 @@ export async function listUsers(req: Request, res: Response): Promise<void> {
     success: true,
     message: "Users fetched successfully",
     data: result,
+  });
+}
+
+export async function listDirectory(
+  req: Request,
+  res: Response
+): Promise<void> {
+  if (!req.user) {
+    throw new AppError("Authentication required", 401, "UNAUTHORIZED");
+  }
+
+  const rawSearch = req.query.search;
+  const search = typeof rawSearch === "string" ? rawSearch : undefined;
+  const users = await userService.listDirectoryUsers(req.user.id, search);
+
+  res.status(200).json({
+    success: true,
+    message: "Directory users fetched successfully",
+    data: { users },
   });
 }
 
@@ -85,9 +107,10 @@ export async function updateUser(req: Request, res: Response): Promise<void> {
 
 export async function deleteUser(req: Request, res: Response): Promise<void> {
   const { id } = req.params as unknown as UserIdParams;
-  ensureAdminOrSelf(req, id);
+  const actor = ensureAdminOrSelf(req, id);
 
-  await userService.deleteUser(id);
+  await userService.deleteUser(id, actor.id, actor.role);
+  disconnectUserSockets(id);
   void broadcastStatsUpdate();
 
   res.status(200).json({
@@ -99,6 +122,7 @@ export async function deleteUser(req: Request, res: Response): Promise<void> {
 
 export const userController = {
   listUsers,
+  listDirectory,
   getUser,
   createUser,
   updateUser,
